@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>운행일지</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#fff;--ink:#111;--dim:#6f6f6f;--edge:#bdbdbd;--pill:#f1f1f1;--yel:#fee500;--bad:#d92c20;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121212;--ink:#f3f3f3;--dim:#a6a6a6;--edge:#5a5a5a;--pill:#2a2a2a;--bad:#ff6b5e}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:600 1.25rem/1.45 "One UI Sans KR","SamsungOneKorean","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+h1{margin:0 0 .6rem;font-size:1.7rem;font-weight:800}
+p{margin:0 0 .8rem}
+.dim{color:var(--dim);font-size:1rem;font-weight:500}
+button,.btn{display:block;width:100%;margin:.6rem 0 0;padding:.8rem 1rem;border:0;border-radius:1rem;background:var(--pill);color:var(--ink);font:inherit;font-weight:800;text-align:center;text-decoration:none;cursor:pointer}
+button.go{background:var(--yel);color:#111}
+button.text{width:auto;margin:.8rem auto 0;padding:.3rem .6rem;background:none;color:var(--dim);font-size:1rem;font-weight:600;text-decoration:underline}
+button:focus-visible,.btn:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+textarea{display:block;width:100%;min-height:6.5rem;padding:.6rem .7rem;border:2px solid var(--edge);border-radius:.8rem;background:var(--bg);color:var(--ink);font:inherit;font-size:1.05rem;resize:vertical}
+#err{color:var(--bad)}
+#wait{position:fixed;inset:0;display:grid;place-items:center;padding:1rem;color:var(--dim);text-align:center}
+#app{position:fixed;inset:0;width:100%;height:100%;border:0}
+.page{position:fixed;inset:0;overflow:auto;background:var(--bg)}
+.page>div{max-width:640px;margin:0 auto;padding:1.4rem 16px 3rem}
+#help{position:fixed;left:0;right:0;bottom:0;max-height:100%;overflow:auto;background:var(--bg);border-top:3px solid var(--ink);box-shadow:0 -8px 24px rgba(0,0,0,.18)}
+#help>div{max-width:640px;margin:0 auto;padding:1rem 16px calc(1rem + env(safe-area-inset-bottom))}
+</style>
+</head>
+<body>
+<p id="wait" hidden>운행일지를 여는 중…</p>
+<iframe id="app" title="운행일지" hidden></iframe>
+
+<section id="help" aria-live="polite" hidden><div>
+  <p><strong>화면이 안 나오나요?</strong></p>
+  <p id="why" class="dim"></p>
+  <button type="button" class="go" id="again">다시 열기</button>
+  <a class="btn" id="direct" target="_blank" rel="noopener">원래 주소로 열기</a>
+  <button type="button" id="hide">닫기</button>
+  <button type="button" class="text" id="change">주소 바꾸기</button>
+</div></section>
+
+<section id="setup" class="page" hidden><div>
+  <h1>운행일지</h1>
+  <p>처음 한 번만 주소를 넣으면 돼요.</p>
+  <p class="dim">받은 운행일지 주소(끝이 /exec 인 주소)를 아래에 붙여 넣어 주세요. 주소는 이 폰에만 저장돼요.</p>
+  <label for="addr" class="dim">운행일지 주소</label>
+  <textarea id="addr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></textarea>
+  <p id="err" role="alert" hidden></p>
+  <button type="button" class="go" id="save">저장하고 열기</button>
+  <button type="button" id="back" hidden>돌아가기</button>
+</div></section>
+
+<section id="swap" class="page" hidden><div>
+  <h1>주소를 바꿀까요?</h1>
+  <p>방금 연 링크에 지금 쓰는 것과 다른 운행일지 주소가 들어 있어요.</p>
+  <p class="dim">직접 받은 새 주소가 아니라면 “지금 것 그대로 쓰기”를 눌러 주세요.</p>
+  <button type="button" class="go" id="keep">지금 것 그대로 쓰기</button>
+  <button type="button" id="swapGo">새 주소로 바꾸기</button>
+</div></section>
+
+<script>
+{
+// 이 페이지는 구글 시트에 붙은 운행일지 화면(Apps Script 웹 앱)을 안에 띄우기만 하는 껍데기입니다.
+// 홈 화면에 "앱으로 설치"가 되게 하려고 있는 페이지라서, 기록이나 주소는 여기(공개 저장소)에 들어 있지 않습니다.
+// 띄울 주소는 처음 한 번 "…/#주소" 링크로 열거나 붙여 넣으면 이 폰 브라우저에만 저장됩니다.
+const $ = id => document.getElementById(id);
+const KEY = 'unhaeng-ilji.id', WAIT = 8000;
+// 구글 Apps Script 웹 앱 주소(또는 그 가운데 ID)만 받음. 다른 사이트 주소는 받지 않음.
+const idOf = s => {
+  s = String(s || '').trim(); try { s = decodeURIComponent(s); } catch (e) {}
+  const m = /https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]{20,200})\/exec(?![A-Za-z0-9_-])/.exec(s) || /(?:^|#)([A-Za-z0-9_-]{20,200})$/.exec(s);
+  return m ? m[1] : '';
+};
+const urlOf = id => 'https://script.google.com/macros/s/' + id + '/exec';
+let mem = '';
+const saved = () => { try { return idOf(localStorage.getItem(KEY)) || mem; } catch (e) { return mem; } };
+const keepId = id => { mem = id; try { localStorage.setItem(KEY, id); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {} };
+
+let id = saved(), next = '', timer = 0, ready = false;
+const page = name => { for (const k of ['setup', 'swap']) $(k).hidden = k !== name; if (name) { $('help').hidden = true; clearTimeout(timer); } };
+function open() {
+  page(''); ready = false; clearTimeout(timer);
+  $('help').hidden = true; $('wait').hidden = false; $('direct').href = urlOf(id);
+  const f = $('app'); f.hidden = false; f.src = urlOf(id);
+  timer = setTimeout(() => { if (!ready) help(); }, WAIT);
+}
+function help() {
+  $('why').textContent = navigator.onLine === false ? '인터넷이 끊겨 있어요. 연결한 뒤 “다시 열기”를 눌러 주세요.'
+    : '구글 로그인이 풀렸을 수 있어요. “원래 주소로 열기”로 한 번 열어 로그인한 뒤, 돌아와서 “다시 열기”를 눌러 주세요.';
+  $('help').hidden = false;
+}
+function setup(canBack) { page('setup'); $('addr').value = ''; $('err').hidden = true; $('back').hidden = !canBack; }
+
+addEventListener('message', e => {      // 안쪽 운행일지 화면이 떴다고 알려 오면 도움말을 치움
+  if (!e.data || e.data.unhaeng !== 'ready') return;
+  ready = true; clearTimeout(timer); $('help').hidden = true; $('wait').hidden = true;
+});
+addEventListener('online', () => { if (id && !ready && $('setup').hidden && $('swap').hidden) open(); });
+$('again').onclick = open;
+$('hide').onclick = () => { $('help').hidden = true; };
+$('change').onclick = () => setup(true);
+$('back').onclick = open;
+$('save').onclick = () => {
+  const got = idOf($('addr').value);
+  if (!got) { $('err').textContent = '운행일지 주소가 아니에요. https://script.google.com/macros/s/ 로 시작하고 /exec 로 끝나는 주소를 붙여 넣어 주세요.'; $('err').hidden = false; $('addr').focus(); return; }
+  id = got; keepId(id); open();
+};
+$('keep').onclick = open;
+$('swapGo').onclick = () => { id = next; keepId(id); open(); };
+
+// "…/#주소" 로 열었을 때: 처음이면 저장, 이미 다른 주소를 쓰고 있으면 물어봄. 주소창에 남지 않게 # 뒤는 지움.
+function fromLink() {
+  const got = idOf(location.hash.slice(1));
+  if (location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (got && !id) { id = got; keepId(id); return true; }
+  if (got && got !== id) { next = got; page('swap'); return false; }
+  return !!got;
+}
+addEventListener('hashchange', () => { if (fromLink() && !ready) open(); });   // 이미 열려 있는 화면에 링크가 들어온 경우
+if (fromLink() || (id && $('swap').hidden)) open();
+else if (!id) setup(false);
+}
+</script>
+</body>
+</html>
